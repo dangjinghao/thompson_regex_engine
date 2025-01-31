@@ -1,11 +1,14 @@
 from typing import Callable
 
 
+epsilon_input = 'ε'
+
+
 class NFATransition:
     input: None | Callable[[str], bool]
 
     def __init__(self, input: Callable[[str], bool] | str | None, to):
-        """ to: NFANode
+        """ to: NFAState
         """
         if isinstance(input, str):
             self.input = lambda X: X == input
@@ -19,6 +22,7 @@ class NFATransition:
         `.` transition rule
         """
         return NFATransition(lambda X: True, to)
+
     @staticmethod
     def build_with_group(chars: str, to):
         """
@@ -27,7 +31,7 @@ class NFATransition:
         return NFATransition(lambda X: X in chars, to)
 
 
-class NFANode:
+class NFAState:
     def __init__(self, transitions: list[NFATransition] | NFATransition | None = None):
         if isinstance(transitions, NFATransition):
             transitions = [transitions]
@@ -38,90 +42,119 @@ class NFANode:
             self.transitions = []
         self.transitions.append(transition)
 
+    @staticmethod
+    def __closure(state, result):
+        if state in result:
+            return result
+        result.add(state)
+        if state.is_accept():
+            return result
+        for trans in state.transitions:  # type: ignore
+            assert trans.input is not None
+            if trans.input(epsilon_input):
+                NFAState.__closure(trans.to, result)
+        return result
+
     def closure(self):
         result = set()
-        return closure(self, result)
+        return NFAState.__closure(self, result)
+
+    @staticmethod
+    def __move(state, input: str, result):
+        if state.is_accept():
+            # skip accept state
+            return result
+
+        for next_state in state.transitions:
+            assert next_state.input is not None
+            if next_state.input(input):
+                result.add(next_state.to)
+        return result
 
     def move(self, input: str):
-        node_closure = self.closure()
-        result: set[NFANode] = set()
-        for node in node_closure:
-            move(node, input, result)
+        state_closure = self.closure()
+        result: set[NFAState] = set()
+        for state in state_closure:
+            NFAState.__move(state, input, result)
         return result
+
+    def is_accept(self):
+        return self.transitions is None
 
 
 class NFA:
-    current_states: set[NFANode]
-    __start_state: NFANode
+    current_states: set[NFAState]
+    start_state: NFAState
+    end_state: NFAState
 
-    def __init__(self, start_state: NFANode):
-        self.__start_state = start_state
+    def __init__(self, start_state: NFAState, end_state: NFAState):
+        self.start_state = start_state
+        self.end_state = end_state
         self.current_states = start_state.closure()
 
     def reset(self):
-        self.current_states = self.__start_state.closure()
+        self.current_states = self.start_state.closure()
+        return self
 
     def move(self, input: str):
-        result: set[NFANode] = set()
+        result: set[NFAState] = set()
         for state in self.current_states:
             result.update(state.move(input))
         self.current_states = result
+        return self
 
-    def accept(self):
+    def is_accept(self):
         # get closure for epsilon transitions
         closure_states = set()
         for state in self.current_states:
             closure_states.update(state.closure())
-        return accept_state in closure_states
+        return any(_s.is_accept() for _s in closure_states)
 
+    def match(self, full_input: str):
+        for input in full_input:
+            self.move(input)
+        return self
 
-epsilon_input = 'ε'
-accept_state = NFANode()
+    @staticmethod
+    def union(nfa1, nfa2):
+        """ basic regular language operation 1/3 - union: nfa1 | nfa2
+        """
+        assert isinstance(nfa1, NFA)
+        assert isinstance(nfa2, NFA)
+        new_start = NFAState([NFATransition(epsilon_input, nfa1.start_state),
+                              NFATransition(epsilon_input, nfa2.start_state)])
+        # modify nfa1 and nfa2's end state
+        new_end = NFAState()
+        assert nfa1.end_state.is_accept()
+        assert nfa2.end_state.is_accept()
+        nfa1.end_state.add_transition(NFATransition(epsilon_input, new_end))
+        nfa2.end_state.add_transition(NFATransition(epsilon_input, new_end))
+        new_nfa = NFA(new_start, new_end)
+        return new_nfa
 
+    @staticmethod
+    def concat(nfa1, nfa2):
+        """ basic regular language operation 2/3 - concat: nfa1 nfa2
+        """
+        assert isinstance(nfa1, NFA)
+        assert isinstance(nfa2, NFA)
+        assert nfa1.end_state.is_accept()
+        assert nfa2.end_state.is_accept()
+        nfa1.end_state.add_transition(
+            NFATransition(epsilon_input, nfa2.start_state))
+        return NFA(nfa1.start_state, nfa2.end_state)
 
-def closure(node: NFANode, result: set[NFANode]):
-    if node in result:
-        return result
-    result.add(node)
-    if node == accept_state:
-        return result
-    for trans in node.transitions:  # type: ignore
-        assert trans.input is not None
-        if trans.input(epsilon_input):
-            closure(trans.to, result)
-    return result
+    @staticmethod
+    def star(nfa):
+        """ basic regular language operation 3/3 - star: nfa*
+        """
+        assert isinstance(nfa, NFA)
+        assert nfa.end_state.is_accept()
 
-
-def move(node: NFANode, input: str, result: set[NFANode]):
-    if node == accept_state:
-        return result
-
-    for next_node in node.transitions:  # type: ignore
-        assert next_node.input is not None
-        if next_node.input(input):
-            result.add(next_node.to)
-    return result
-
-
-# 1 -a-> Accept
-n1 = NFANode(NFATransition('a', accept_state))
-# 2 -ε-> 1
-# 2 -ε-> Accept
-n2 = NFANode([NFATransition(epsilon_input, n1),
-             NFATransition(epsilon_input, accept_state)])
-# 3 -b-> 2
-n3 = NFANode(NFATransition.build_with_any_char(n2))
-# this NFA equivalent to regex expr `.a?`
-print(f"{accept_state=}")
-print(f"{n1=}")
-print(f"{n2=}")
-print(f"{n3=}")
-
-nfa = NFA(n3)
-print(nfa.current_states)
-nfa.move('b')
-print(nfa.current_states)
-# nfa.move('b')
-# print(nfa.current_states)
-
-print(nfa.accept())
+        new_start = NFAState()
+        new_end = NFAState()
+        new_start.add_transition(NFATransition(epsilon_input, new_end))
+        new_start.add_transition(NFATransition(epsilon_input, nfa.start_state))
+        nfa.end_state.add_transition(NFATransition(epsilon_input, new_end))
+        nfa.end_state.add_transition(NFATransition(epsilon_input, new_start))
+        return NFA(new_start, new_end)

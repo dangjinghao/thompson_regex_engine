@@ -4,6 +4,7 @@ from copy import deepcopy
 
 class Parser:
     __endset = "|)]"
+
     def __init__(self, pattern):
         self.pattern = pattern
         self.pos = 0
@@ -94,7 +95,7 @@ class Parser:
         return content
 
     @staticmethod
-    def match_method(_c: str, _not: bool, _l: list[str | tuple[str,str]]) -> bool:
+    def match_method(_c: str, _not: bool, _l: list[str | tuple[str, str]]) -> bool:
         result = False
         for _m in _l:
             match _m:
@@ -159,6 +160,3 @@ class MyRe:
 
     def __str__(self):
         return f"/{self.pattern}/"
-
-
-print(MyRe("[^a-zAZ]").match("Z"))

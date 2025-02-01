@@ -3,6 +3,7 @@ from copy import deepcopy
 
 
 class Parser:
+    __endset = "|)]"
     def __init__(self, pattern):
         self.pattern = pattern
         self.pos = 0
@@ -19,7 +20,7 @@ class Parser:
 
     def parse_factor_concat(self) -> NFA:
         factor_nfa = self.parse_factor()
-        while (peek := self.peek()) is not None and peek not in "|)]":
+        while (peek := self.peek()) is not None and peek not in Parser.__endset:
             factor_nfa = factor_nfa + self.parse_factor()
         return factor_nfa
 
@@ -92,78 +93,45 @@ class Parser:
         self.consume("]")
         return content
 
+    @staticmethod
+    def match_method(_c: str, _not: bool, _l: list[str | tuple[str,str]]) -> bool:
+        result = False
+        for _m in _l:
+            match _m:
+                case [st, ed]:
+                    if st <= _c <= ed:
+                        result = True
+                case str:
+                    if _c in _m:
+                        result = True
+
+        return not result if _not else result
+
     def parse_char_class_content(self, _not=False) -> NFA:
         buf = ""
-        nfa = None
-        while (seek := self.peek()) is not None and seek not in "|)]":
+        match_list: list[str | tuple] = []
+        while (seek := self.peek()) is not None and seek not in Parser.__endset:
             match seek:
                 case "\\":
                     encoded_char = self.consume_encoded_char()
                     assert encoded_char
                     buf += encoded_char
                 case "-":
-                    self.consume()
-                    assert len(buf) >= 1
+                    self.consume("-")
+                    match_list.append(buf[:-1])
                     start = buf[-1]
-                    buf = buf[:-1]
-
-                    if len(buf) > 0:
-                        # use the buffer chars to create a new NFA
-                        end_state = NFAState()
-                        if _not:
-                            start_state = NFAState(
-                                NFATransition(lambda X, _buf=buf: X != ε_input and X not in _buf, end_state))
-                        else:
-                            start_state = NFAState(
-                                NFATransition(lambda X, _buf=buf: X != ε_input and X in _buf, end_state))
-
-                        buf = ""
-                        if not nfa:
-                            nfa = NFA(start_state, end_state)
-                        else:
-                            if _not:
-                                nfa = nfa + NFA(start_state, end_state)
-                            else:
-                                nfa = nfa | NFA(start_state, end_state)
-                    # create a new NFA with the range
                     end = self.consume()
-                    end_state = NFAState()
-                    if _not:
-                        range_trans = NFATransition(
-                            lambda X, st=start, ed=end: X != ε_input and not (st <= X <= ed), end_state)
-                    else:
-                        range_trans = NFATransition(
-                            lambda X, st=start, ed=end: X != ε_input and (st <= X <= ed), end_state)
-
-                    start_state = NFAState(range_trans)
-                    if not nfa:
-                        nfa = NFA(start_state, end_state)
-                    else:
-                        if _not:
-                            nfa = nfa + NFA(start_state, end_state)
-                        else:
-                            nfa = nfa | NFA(start_state, end_state)
+                    match_list.append((start, end))
+                    buf = ""
                 case _:
                     buf += self.consume()
         if len(buf) > 0:
-            end_state = NFAState()
-            if _not:
-                start_state = NFAState(
-                    NFATransition(lambda X, _buf=buf: X != ε_input and X not in _buf, end_state))
-            else:
-                start_state = NFAState(
-                    NFATransition(lambda X, _buf=buf: X != ε_input and X in _buf, end_state))
-
-            if not nfa:
-                nfa = NFA(start_state, end_state)
-            else:
-                if _not:
-                    nfa = nfa + NFA(start_state, end_state)
-                else:
-                    nfa = nfa | NFA(start_state, end_state)
+            match_list.append(buf)
             buf = ""
-        assert nfa
-        return nfa
+        end_state = NFAState()
+        start_state = NFAState(NFATransition(
+            lambda x, _not=_not, _l=match_list: Parser.match_method(x, _not, _l), end_state))
+        return NFA(start_state, end_state)
 
     def peek(self) -> str | None:
         return self.pattern[self.pos] if self.pos < len(self.pattern) else None
@@ -192,3 +160,5 @@ class MyRe:
     def __str__(self):
         return f"/{self.pattern}/"
 
+
+print(MyRe("[^a-zAZ]").match("Z"))

@@ -4,7 +4,7 @@ A `Thompson` regex engine(status move through $\epsilon$-closure without any tra
 
 # notification
 - every NFA should ends with only one accept state.
-
+- only supports one method `match`
 # BNF
 ```
 expr ::= alt

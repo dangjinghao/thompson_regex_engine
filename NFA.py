@@ -1,7 +1,7 @@
 from typing import Callable
 
 
-epsilon_input = 'ε'
+ε_input = ""
 
 
 class NFATransition:
@@ -11,6 +11,7 @@ class NFATransition:
         """ to: NFAState
         """
         if isinstance(input, str):
+            assert len(input) <= 1
             self.input = lambda X: X == input
         else:
             self.input = input
@@ -21,14 +22,14 @@ class NFATransition:
         """
         `.` transition rule
         """
-        return NFATransition(lambda X: True, to)
+        return NFATransition(lambda X: X != ε_input and X != '\n', to)
 
     @staticmethod
     def build_with_group(chars: str, to):
         """
         `[...]` transition rule
         """
-        return NFATransition(lambda X: X in chars, to)
+        return NFATransition(lambda X, _chars=chars: X != ε_input and X in _chars, to)
 
 
 class NFAState:
@@ -51,7 +52,7 @@ class NFAState:
             return result
         for trans in state.transitions:  # type: ignore
             assert trans.input is not None
-            if trans.input(epsilon_input):
+            if trans.input(ε_input):
                 NFAState.__closure(trans.to, result)
         return result
 
@@ -66,7 +67,7 @@ class NFAState:
             return result
 
         for next_state in state.transitions:
-            assert next_state.input is not None
+            assert next_state.input
             if next_state.input(input):
                 result.add(next_state.to)
         return result
@@ -121,16 +122,22 @@ class NFA:
         """
         assert isinstance(nfa1, NFA)
         assert isinstance(nfa2, NFA)
-        new_start = NFAState([NFATransition(epsilon_input, nfa1.start_state),
-                              NFATransition(epsilon_input, nfa2.start_state)])
+        new_start = NFAState([NFATransition(ε_input, nfa1.start_state),
+                              NFATransition(ε_input, nfa2.start_state)])
         # modify nfa1 and nfa2's end state
         new_end = NFAState()
         assert nfa1.end_state.is_accept()
         assert nfa2.end_state.is_accept()
-        nfa1.end_state.add_transition(NFATransition(epsilon_input, new_end))
-        nfa2.end_state.add_transition(NFATransition(epsilon_input, new_end))
+        nfa1.end_state.add_transition(NFATransition(ε_input, new_end))
+        nfa2.end_state.add_transition(NFATransition(ε_input, new_end))
         new_nfa = NFA(new_start, new_end)
         return new_nfa
+
+    def __or__(self, other):
+        return NFA.union(self, other)
+
+    def __add__(self, other):
+        return NFA.concat(self, other)
 
     @staticmethod
     def concat(nfa1, nfa2):
@@ -141,7 +148,7 @@ class NFA:
         assert nfa1.end_state.is_accept()
         assert nfa2.end_state.is_accept()
         nfa1.end_state.add_transition(
-            NFATransition(epsilon_input, nfa2.start_state))
+            NFATransition(ε_input, nfa2.start_state))
         return NFA(nfa1.start_state, nfa2.end_state)
 
     @staticmethod
@@ -150,11 +157,18 @@ class NFA:
         """
         assert isinstance(nfa, NFA)
         assert nfa.end_state.is_accept()
-
-        new_start = NFAState()
-        new_end = NFAState()
-        new_start.add_transition(NFATransition(epsilon_input, new_end))
-        new_start.add_transition(NFATransition(epsilon_input, nfa.start_state))
-        nfa.end_state.add_transition(NFATransition(epsilon_input, new_end))
-        nfa.end_state.add_transition(NFATransition(epsilon_input, new_start))
+        ε_nfa = NFA.build_ε_nfa()
+        new_start = ε_nfa.start_state
+        new_end = ε_nfa.end_state
+        new_start.add_transition(NFATransition(ε_input, nfa.start_state))
+        nfa.end_state.add_transition(NFATransition(ε_input, new_end))
+        nfa.end_state.add_transition(NFATransition(ε_input, new_start))
         return NFA(new_start, new_end)
+
+    @staticmethod
+    def build_ε_nfa():
+        start = NFAState()
+        end = NFAState()
+        start.add_transition(NFATransition(ε_input, end))
+        return NFA(start, end)
+

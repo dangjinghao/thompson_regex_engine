@@ -1,4 +1,4 @@
-from NFA import NFA, NFAState, NFATransition, ε_input
+from NFA import NFA, NFAState, NFATransition
 from copy import deepcopy
 
 
@@ -152,11 +152,77 @@ class MyRe:
         self.parser = Parser(pattern)
         self.nfa = self.parser.parse_expr()
 
-    def match(self, string):
-        return self.nfa.match(string).is_accept()
+    def matchit(self, _s: str):
+        return self.nfa.match(_s).is_accept()
+
+    def find_accept_pos(self, _s: str) -> int:
+        """ find the accept position of the string
+            return -1 if not found
+        """
+        for i in range(len(_s)):
+            self.nfa.move(_s[i])
+            if self.nfa.is_accept():
+                self.nfa.reset()
+                return i
+        self.nfa.reset()
+        return -1
+
+    def find_range(self, _s: str) -> tuple[int, int] | None:
+        """ get the range of first matched string
+            return None if not found
+        """
+        for st in range(len(_s)):
+            if (accept_pos := self.find_accept_pos(_s[st:])) != -1:
+                return st, st + accept_pos + 1
+        return None
+
+    def find(self, _s: str) -> str | None:
+        if (_range := self.find_range(_s)) is not None:
+            return _s[slice(*_range)]
+        return None
+
+    def find_all_range(self, _s: str) -> list[tuple[int, int]]:
+        result = []
+        st = 0
+        while st < len(_s):
+            if (accept_pos := self.find_accept_pos(_s[st:])) != -1:
+                result.append((st, st + accept_pos + 1))
+            else:
+                accept_pos = 0
+            st += accept_pos + 1
+        return result
+
+    def find_all(self, _s: str) -> list[str]:
+        return list(map(lambda x: _s[slice(*x)], self.find_all_range(_s)))
+
+    def replace(self, _s: str, new: str) -> str:
+        pos_pair = self.find_range(_s)
+        if pos_pair is not None:
+            st, ed = pos_pair
+            result = _s[:st] + new + _s[ed:]
+            return result
+        return _s
+
+    def replace_all(self, _s: str, new: str) -> str:
+        r = self.find_all_range(_s)
+        for st, ed in reversed(r):  # to avoid the index change
+            _s = _s[:st] + new + _s[ed:]
+        return _s
 
     def __repr__(self):
         return f"MyRe({self.pattern})"
 
     def __str__(self):
         return f"/{self.pattern}/"
+
+    @staticmethod
+    def match(pattern: str, string: str) -> bool:
+        return MyRe(pattern).matchit(string)
+
+    @staticmethod
+    def search(pattern: str, string: str) -> str | None:
+        return MyRe(pattern).find(string)
+
+    @staticmethod
+    def findall(pattern: str, string: str) -> list[str]:
+        return MyRe(pattern).find_all(string)

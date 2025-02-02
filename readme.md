@@ -10,7 +10,7 @@ new_end = NFAState()
 new_start = NFAState(NFATransition(_c, new_end))
 NFA(new_start, new_end)
 ```
-- Currently,only one method `match` is supported.
+- Currently, support `search` `match` `findall` features
 
 ## BNF
 ```
@@ -29,11 +29,13 @@ char-range ::= char "-" char
 
 ## Example
 ```python
-is_match:bool = MyRe("[^a-zA-Z]a?b*c+").match("@abc")
+_true = MyRe("[^a-zA-Z]a?b*c+").matchit("@abc")
+print(MyRe.findall("bbb","aabbbbbbcbb"))
+print(MyRe.search("d.*c","aabbbbbbdcbb"))
+print(MyRe.match(".*","aabbbbbbcbb"))
 ```
 
 ## todo list
 - traceback type engine support
-- `find` method support
 - `replace` method support
 - `{n<,<m>>}` quantifier support

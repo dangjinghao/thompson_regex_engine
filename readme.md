@@ -1,6 +1,6 @@
 # myre
 
-A `Thompson` regex engine(status move through $\epsilon$-closure without any traceback support).
+A `Thompson` regex engine(status move through $\epsilon$ - closure without any traceback support).
 
 ## notification
 
@@ -19,7 +19,7 @@ alt ::= factor-concat ("|" factor-concat)*
 factor-concat ::= factor+
 factor ::= term quantifier?
 quantifier ::= "*" | "+" | "?"
-term ::= char | char-class | sub-expr ｜ "."
+term ::= char | char-class | sub-expr | "."
 sub-expr ::= "(" expr ")"
 char-class ::= "[" "^"? char-class-content "]"
 char-class-content ::= (char-range | chars)+
